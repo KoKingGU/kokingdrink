@@ -1,20 +1,26 @@
-const { put, list } = require('@vercel/blob');
+const { put, list, del } = require('@vercel/blob');
 const COLS = ['orders', 'groups', 'group_items', 'popular', 'menu_items', 'menu_options'];
-const path = c => 'kd/' + c + '.json';
+const dir = c => 'kd/' + c + '/';
 
+// Каждая запись — новый файл с уникальным именем (кэш CDN не мешает), читаем самый новый.
+async function newest(col) {
+  const { blobs } = await list({ prefix: dir(col), limit: 1000 });
+  blobs.sort((x, y) => (x.pathname < y.pathname ? 1 : -1));
+  return blobs;
+}
 async function read(col) {
-  const { blobs } = await list({ prefix: path(col), limit: 5 });
-  const b = blobs.find(x => x.pathname === path(col));
-  if (!b) return {};
-  const r = await fetch(b.url + '?v=' + Date.now(), { cache: 'no-store' });
+  const blobs = await newest(col);
+  if (!blobs.length) return {};
+  const r = await fetch(blobs[0].url, { cache: 'no-store' });
   if (!r.ok) return {};
   try { return await r.json(); } catch (e) { return {}; }
 }
 async function write(col, docs) {
-  await put(path(col), JSON.stringify(docs), {
-    access: 'public', addRandomSuffix: false, allowOverwrite: true,
-    contentType: 'application/json', cacheControlMaxAge: 60
-  });
+  const old = await newest(col);
+  const name = dir(col) + String(Date.now()).padStart(15, '0') + '-' + Math.random().toString(36).slice(2, 7) + '.json';
+  await put(name, JSON.stringify(docs), { access: 'public', addRandomSuffix: false, contentType: 'application/json' });
+  const stale = old.slice(0, 50).map(x => x.url);
+  if (stale.length) { try { await del(stale); } catch (e) {} }
 }
 
 module.exports = async (req, res) => {
