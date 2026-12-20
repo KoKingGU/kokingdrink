@@ -20,6 +20,15 @@ async function write(col, docs) {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
+    if (req.method === 'GET' && req.query.selftest === '1') {
+      const docs = await read('popular');
+      docs.__selftest = { t: Date.now() };
+      await write('popular', docs);
+      const back = await read('popular');
+      delete back.__selftest;
+      await write('popular', back);
+      return res.status(200).json({ wrote: true, readBack: !!docs.__selftest, left: Object.keys(back) });
+    }
     if (req.method === 'GET') {
       const col = String(req.query.col || '');
       if (!COLS.includes(col)) return res.status(400).json({ error: 'bad collection' });
