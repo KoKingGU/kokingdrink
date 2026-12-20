@@ -25,9 +25,10 @@ module.exports = async (req, res) => {
       docs.__selftest = { t: Date.now() };
       await write('popular', docs);
       const back = await read('popular');
+      const seen = !!back.__selftest;
       delete back.__selftest;
       await write('popular', back);
-      return res.status(200).json({ wrote: true, readBack: !!docs.__selftest, left: Object.keys(back) });
+      return res.status(200).json({ wrote: true, readBack: seen, left: Object.keys(back) });
     }
     if (req.method === 'GET') {
       const col = String(req.query.col || '');
